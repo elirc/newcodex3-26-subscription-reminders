@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Cadence {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum NotificationChannel {
+  EMAIL
+  PUSH
+}
+
+enum NotificationStatus {
+  SCHEDULED
+  SENT
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id            String                 @id @default(cuid())
+  email         String                 @unique
+  name          String
+  timezone      String                 @default("America/Los_Angeles")
+  subscriptions Subscription[]
+  preferences   NotificationPreference?
+  notifications NotificationEvent[]
+  createdAt     DateTime               @default(now())
+}
+
+model NotificationPreference {
+  id                 String                @id @default(cuid())
+  userId             String                @unique
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reminderDaysBefore Int[]                 @default([7, 1])
+  channels           NotificationChannel[] @default([EMAIL])
+  digestDayOfWeek    Int                   @default(1)
+  digestLocalTime    String                @default("08:00")
+}
+
+model Subscription {
+  id               String              @id @default(cuid())
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name              String
+  category          String
+  amountCents       Int
+  currency          String              @default("USD")
+  cadence           Cadence
+  renewalLocalDate  String
+  timezone          String
+  active            Boolean             @default(true)
+  notifications     NotificationEvent[]
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([userId, active])
+}
+
+model NotificationEvent {
+  id              String             @id @default(cuid())
+  userId          String
+  user            User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionId  String?
+  subscription    Subscription?      @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  channel         NotificationChannel
+  status          NotificationStatus @default(SCHEDULED)
+  scheduledForUtc DateTime
+  sentAt          DateTime?
+  error           String?
+  payload         Json
+  createdAt       DateTime           @default(now())
+
+  @@index([userId, scheduledForUtc])
+  @@index([status, scheduledForUtc])
+}
